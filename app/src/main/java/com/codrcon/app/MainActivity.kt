@@ -16,13 +16,15 @@ import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.nio.charset.Charset
 import java.util.Locale
+import kotlin.math.abs
 
 data class ServerProfile(
     val name: String,
     val game: String,
     val ip: String,
     val port: String,
-    val pass: String
+    val pass: String,
+    val cachedMaps: List<String> = emptyList()
 )
 
 data class MapEntry(
@@ -30,7 +32,8 @@ data class MapEntry(
     val displayName: String,
     val envTag: String,
     val primaryColor: Int,
-    val accentColor: Int
+    val accentColor: Int,
+    val fromServer: Boolean = false
 )
 
 class MainActivity : AppCompatActivity() {
@@ -57,8 +60,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnFastRestart: Button
     private lateinit var btnMapRestart: Button
     private lateinit var tvMapSection: TextView
+    private lateinit var btnFetchMaps: Button
     private lateinit var btnSetMap: Button
     private lateinit var btnSetMode: Button
+    private lateinit var btnLaunchMapAndMode: Button
     private lateinit var tvPlayersHeader: TextView
     private lateinit var btnSend: Button
 
@@ -70,26 +75,47 @@ class MainActivity : AppCompatActivity() {
     private var currentLang = "hu"
     private var currentMapList = listOf<MapEntry>()
 
-    private val cod2Maps = listOf(
-        MapEntry("mp_toujane", "Toujane, Tunisia", "DESERT / URBAN", Color.parseColor("#8C6239"), Color.parseColor("#E6B87D")),
-        MapEntry("mp_carentan", "Carentan, France", "NORMANDY TOWN", Color.parseColor("#4B5D44"), Color.parseColor("#A3B899")),
-        MapEntry("mp_burgundy", "Burgundy, France", "VILLAGE", Color.parseColor("#5C4B3B"), Color.parseColor("#C7B299")),
-        MapEntry("mp_matmata", "Matmata, Tunisia", "NORTH AFRICA", Color.parseColor("#9E7142"), Color.parseColor("#F2C98A")),
-        MapEntry("mp_dawnville", "St. Mere Eglise", "NIGHT / TOWN", Color.parseColor("#2B3A4A"), Color.parseColor("#7FA3C7")),
-        MapEntry("mp_trainstation", "Caen Trainstation", "RAILWAY", Color.parseColor("#3E444B"), Color.parseColor("#9AA5B1")),
-        MapEntry("mp_breakout", "Villers-Bocage", "RUINS", Color.parseColor("#525848"), Color.parseColor("#B0B8A2"))
+    private val knownMapMeta = mapOf(
+        // CoD 2
+        "mp_toujane" to MapEntry("mp_toujane", "Toujane, Tunisia", "DESERT / URBAN", Color.parseColor("#8C6239"), Color.parseColor("#E6B87D")),
+        "mp_carentan" to MapEntry("mp_carentan", "Carentan, France", "NORMANDY TOWN", Color.parseColor("#4B5D44"), Color.parseColor("#A3B899")),
+        "mp_burgundy" to MapEntry("mp_burgundy", "Burgundy, France", "VILLAGE", Color.parseColor("#5C4B3B"), Color.parseColor("#C7B299")),
+        "mp_matmata" to MapEntry("mp_matmata", "Matmata, Tunisia", "NORTH AFRICA", Color.parseColor("#9E7142"), Color.parseColor("#F2C98A")),
+        "mp_dawnville" to MapEntry("mp_dawnville", "St. Mere Eglise", "NIGHT / TOWN", Color.parseColor("#2B3A4A"), Color.parseColor("#7FA3C7")),
+        "mp_trainstation" to MapEntry("mp_trainstation", "Caen Trainstation", "RAILWAY", Color.parseColor("#3E444B"), Color.parseColor("#9AA5B1")),
+        "mp_breakout" to MapEntry("mp_breakout", "Villers-Bocage", "RUINS", Color.parseColor("#525848"), Color.parseColor("#B0B8A2")),
+        "mp_decoy" to MapEntry("mp_decoy", "El Alamein", "DESERT BASE", Color.parseColor("#8A6D43"), Color.parseColor("#E0C088")),
+        "mp_downtown" to MapEntry("mp_downtown", "Moscow Downtown", "WINTER CITY", Color.parseColor("#3B4A59"), Color.parseColor("#9BB4CC")),
+        "mp_farmhouse" to MapEntry("mp_farmhouse", "Beltot, France", "COUNTRYSIDE", Color.parseColor("#48593E"), Color.parseColor("#9EB590")),
+        "mp_harbor" to MapEntry("mp_harbor", "Rostov Harbor", "DOCKS / WINTER", Color.parseColor("#334452"), Color.parseColor("#8CA6BD")),
+        "mp_leningrad" to MapEntry("mp_leningrad", "Leningrad", "CITY RUINS", Color.parseColor("#444950"), Color.parseColor("#A2AAB5")),
+        "mp_railyard" to MapEntry("mp_railyard", "Stalingrad Railyard", "INDUSTRIAL", Color.parseColor("#4A4642"), Color.parseColor("#B3ABA3")),
+        "mp_rhine" to MapEntry("mp_rhine", "Wallendar, Germany", "RHINE RIVER", Color.parseColor("#3D4F49"), Color.parseColor("#91B0A6")),
+        // CoD 4
+        "mp_crash" to MapEntry("mp_crash", "Crash", "HELI WRECK / DESERT", Color.parseColor("#7D5A3C"), Color.parseColor("#E0A96D")),
+        "mp_crash_snow" to MapEntry("mp_crash_snow", "Winter Crash", "WINTER / HOLIDAY", Color.parseColor("#2F485E"), Color.parseColor("#99C7EB")),
+        "mp_strike" to MapEntry("mp_strike", "Strike", "MIDDLE EAST TOWN", Color.parseColor("#8A6B46"), Color.parseColor("#E8C48E")),
+        "mp_backlot" to MapEntry("mp_backlot", "Backlot", "CONSTRUCTION", Color.parseColor("#6E5844"), Color.parseColor("#D4B08C")),
+        "mp_crossfire" to MapEntry("mp_crossfire", "Crossfire", "MAIN STREET", Color.parseColor("#7A6248"), Color.parseColor("#DFC09B")),
+        "mp_vacant" to MapEntry("mp_vacant", "Vacant", "RUSSIAN OFFICE", Color.parseColor("#394856"), Color.parseColor("#8DA7BE")),
+        "mp_shipment" to MapEntry("mp_shipment", "Shipment", "CONTAINERS", Color.parseColor("#2F4F4F"), Color.parseColor("#7FBFBF")),
+        "mp_overgrown" to MapEntry("mp_overgrown", "Overgrown", "RURAL VALLEY", Color.parseColor("#3E5438"), Color.parseColor("#98BA8E")),
+        "mp_citystreets" to MapEntry("mp_citystreets", "District", "MARKET STREETS", Color.parseColor("#6B533B"), Color.parseColor("#CFA87E")),
+        "mp_bog" to MapEntry("mp_bog", "Bog", "NIGHT SWAMP", Color.parseColor("#29382E"), Color.parseColor("#7AA387")),
+        "mp_bloc" to MapEntry("mp_bloc", "Bloc", "PRIPYAT APARTMENTS", Color.parseColor("#3E454D"), Color.parseColor("#98A4B3")),
+        "mp_broadcast" to MapEntry("mp_broadcast", "Broadcast", "TV STATION", Color.parseColor("#3B4D5E"), Color.parseColor("#8FB3D4")),
+        "mp_cargoship" to MapEntry("mp_cargoship", "Wet Work", "RAIN / SHIP", Color.parseColor("#26394A"), Color.parseColor("#78A2C7")),
+        "mp_convoy" to MapEntry("mp_convoy", "Ambush", "DESERT HIGHWAY", Color.parseColor("#856642"), Color.parseColor("#E3BF91")),
+        "mp_countdown" to MapEntry("mp_countdown", "Countdown", "LAUNCH PAD", Color.parseColor("#424A52"), Color.parseColor("#9BA8B5")),
+        "mp_creek" to MapEntry("mp_creek", "Creek", "FOREST RAVINE", Color.parseColor("#364D35"), Color.parseColor("#8AB588")),
+        "mp_farm" to MapEntry("mp_farm", "Downpour", "RAINY FARM", Color.parseColor("#35473A"), Color.parseColor("#85A88F")),
+        "mp_killhouse" to MapEntry("mp_killhouse", "Killhouse", "TRAINING WAREHOUSE", Color.parseColor("#594E3E"), Color.parseColor("#C4B299")),
+        "mp_pipeline" to MapEntry("mp_pipeline", "Pipeline", "RAIL FACTORY", Color.parseColor("#3D464F"), Color.parseColor("#96A7B8")),
+        "mp_showdown" to MapEntry("mp_showdown", "Showdown", "DESERT ARENA", Color.parseColor("#8C6843"), Color.parseColor("#E8C092"))
     )
 
-    private val cod4Maps = listOf(
-        MapEntry("mp_crash", "Crash", "HELI WRECK / DESERT", Color.parseColor("#7D5A3C"), Color.parseColor("#E0A96D")),
-        MapEntry("mp_strike", "Strike", "MIDDLE EAST TOWN", Color.parseColor("#8A6B46"), Color.parseColor("#E8C48E")),
-        MapEntry("mp_backlot", "Backlot", "CONSTRUCTION", Color.parseColor("#6E5844"), Color.parseColor("#D4B08C")),
-        MapEntry("mp_crossfire", "Crossfire", "MAIN STREET", Color.parseColor("#7A6248"), Color.parseColor("#DFC09B")),
-        MapEntry("mp_vacant", "Vacant", "RUSSIAN OFFICE", Color.parseColor("#394856"), Color.parseColor("#8DA7BE")),
-        MapEntry("mp_shipment", "Shipment", "CONTAINERS", Color.parseColor("#2F4F4F"), Color.parseColor("#7FBFBF")),
-        MapEntry("mp_overgrown", "Overgrown", "RURAL VALLEY", Color.parseColor("#3E5438"), Color.parseColor("#98BA8E")),
-        MapEntry("mp_citystreets", "District", "MARKET STREETS", Color.parseColor("#6B533B"), Color.parseColor("#CFA87E"))
-    )
+    private val defaultCod2Codes = listOf("mp_toujane", "mp_carentan", "mp_burgundy", "mp_matmata", "mp_dawnville", "mp_trainstation", "mp_breakout")
+    private val defaultCod4Codes = listOf("mp_crash", "mp_strike", "mp_backlot", "mp_crossfire", "mp_vacant", "mp_shipment", "mp_overgrown", "mp_citystreets")
 
     private val gameModes = listOf(
         "sd" to "Search & Destroy (sd)",
@@ -136,8 +162,10 @@ class MainActivity : AppCompatActivity() {
         btnFastRestart = findViewById(R.id.btnFastRestart)
         btnMapRestart = findViewById(R.id.btnMapRestart)
         tvMapSection = findViewById(R.id.tvMapSection)
+        btnFetchMaps = findViewById(R.id.btnFetchMaps)
         btnSetMap = findViewById(R.id.btnSetMap)
         btnSetMode = findViewById(R.id.btnSetMode)
+        btnLaunchMapAndMode = findViewById(R.id.btnLaunchMapAndMode)
         tvPlayersHeader = findViewById(R.id.tvPlayersHeader)
         btnSend = findViewById(R.id.btnSend)
     }
@@ -159,23 +187,51 @@ class MainActivity : AppCompatActivity() {
         modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         spModes.adapter = modeAdapter
 
-        updateMapsForGame("CoD 2")
+        setMapCodes(defaultCod2Codes, fromServer = false)
     }
 
-    private fun updateMapsForGame(game: String) {
-        currentMapList = if (game == "CoD 4") cod4Maps else cod2Maps
+    private fun buildMapEntry(code: String, fromServer: Boolean): MapEntry {
+        val cleanCode = code.lowercase(Locale.ROOT).trim()
+        val known = knownMapMeta[cleanCode]
+        if (known != null) {
+            return known.copy(fromServer = fromServer)
+        }
+        val prettyName = cleanCode.removePrefix("mp_")
+            .split("_")
+            .joinToString(" ") { part -> part.replaceFirstChar { it.uppercaseChar() } }
+            .ifEmpty { cleanCode }
+
+        val hash = abs(cleanCode.hashCode())
+        val hue = (hash % 360).toFloat()
+        val primary = Color.HSVToColor(floatArrayOf(hue, 0.45f, 0.48f))
+        val accent = Color.HSVToColor(floatArrayOf(hue, 0.35f, 0.88f))
+
+        return MapEntry(
+            code = cleanCode,
+            displayName = prettyName,
+            envTag = if (fromServer) "SERVER / CUSTOM MAP" else "CUSTOM MAP",
+            primaryColor = primary,
+            accentColor = accent,
+            fromServer = fromServer
+        )
+    }
+
+    private fun setMapCodes(codes: List<String>, fromServer: Boolean) {
+        currentMapList = codes.distinct().map { buildMapEntry(it, fromServer) }
         mapAdapter.clear()
-        mapAdapter.addAll(currentMapList.map { "${it.displayName} (${it.code})" })
+        val prefix = if (fromServer) "★ " else ""
+        mapAdapter.addAll(currentMapList.map { "$prefix${it.displayName} (${it.code})" })
         mapAdapter.notifyDataSetChanged()
         if (currentMapList.isNotEmpty()) {
             spMaps.setSelection(0)
-            drawMapThumbnail(currentMapList[0], game)
+            val gameLabel = if (spGameType.selectedItemPosition == 1) "CoD4" else "CoD2"
+            drawMapThumbnail(currentMapList[0], gameLabel)
         }
     }
 
     private fun drawMapThumbnail(entry: MapEntry, gameLabel: String) {
-        val w = 330
-        val h = 216
+        val w = 345
+        val h = 228
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
@@ -199,24 +255,25 @@ class MainActivity : AppCompatActivity() {
             color = entry.accentColor
             style = Paint.Style.STROKE
             strokeWidth = 3f
-            alpha = 130
+            alpha = 135
         }
         canvas.drawCircle(w * 0.78f, h * 0.45f, 52f, radarPaint)
         canvas.drawCircle(w * 0.78f, h * 0.45f, 26f, radarPaint)
 
         val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = entry.accentColor
-            textSize = 22f
+            textSize = 21f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
-        canvas.drawText("$gameLabel • ${entry.envTag}", 18f, 38f, tagPaint)
+        val sourceTag = if (entry.fromServer) "SERVER" else gameLabel
+        canvas.drawText("$sourceTag • ${entry.envTag}", 18f, 38f, tagPaint)
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 30f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText(entry.displayName, 18f, h - 52f, titlePaint)
+        canvas.drawText(entry.displayName, 18f, h - 54f, titlePaint)
 
         val codePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.LTGRAY
@@ -235,8 +292,14 @@ class MainActivity : AppCompatActivity() {
         spGameType.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 (view as? TextView)?.setTextColor(Color.WHITE)
-                val selectedGame = if (position == 1) "CoD 4" else "CoD 2"
-                updateMapsForGame(selectedGame)
+                val serverPos = spServers.selectedItemPosition
+                val cached = if (serverPos in serverProfiles.indices) serverProfiles[serverPos].cachedMaps else emptyList()
+                if (cached.isNotEmpty()) {
+                    setMapCodes(cached, fromServer = true)
+                } else {
+                    val defaults = if (position == 1) defaultCod4Codes else defaultCod2Codes
+                    setMapCodes(defaults, fromServer = false)
+                }
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
@@ -269,6 +332,11 @@ class MainActivity : AppCompatActivity() {
                     etPort.setText(p.port)
                     etRconPass.setText(p.pass)
                     spGameType.setSelection(if (p.game == "CoD 4") 1 else 0)
+                    if (p.cachedMaps.isNotEmpty()) {
+                        setMapCodes(p.cachedMaps, fromServer = true)
+                    } else {
+                        setMapCodes(if (p.game == "CoD 4") defaultCod4Codes else defaultCod2Codes, fromServer = false)
+                    }
                 }
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -282,6 +350,8 @@ class MainActivity : AppCompatActivity() {
         btnFastRestart.setOnClickListener { runRcon("fast_restart") }
         btnMapRestart.setOnClickListener { runRcon("map_restart") }
 
+        btnFetchMaps.setOnClickListener { fetchMapsFromServer() }
+
         btnSetMap.setOnClickListener {
             val pos = spMaps.selectedItemPosition
             if (pos in currentMapList.indices) {
@@ -292,8 +362,17 @@ class MainActivity : AppCompatActivity() {
         btnSetMode.setOnClickListener {
             val pos = spModes.selectedItemPosition
             if (pos in gameModes.indices) {
-                val modeCode = gameModes[pos].first
-                runRcon("g_gametype $modeCode")
+                runRcon("g_gametype ${gameModes[pos].first}")
+            }
+        }
+
+        btnLaunchMapAndMode.setOnClickListener {
+            val mapPos = spMaps.selectedItemPosition
+            val modePos = spModes.selectedItemPosition
+            if (mapPos in currentMapList.indices && modePos in gameModes.indices) {
+                val mapCode = currentMapList[mapPos].code
+                val modeCode = gameModes[modePos].first
+                runRconSequence(listOf("g_gametype $modeCode", "map $mapCode"))
             }
         }
 
@@ -306,15 +385,95 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun runRconSequence(commands: List<String>) {
+        val ip = etIp.text.toString().trim()
+        val port = etPort.text.toString().trim().toIntOrNull() ?: 28960
+        val password = etRconPass.text.toString()
+
+        if (ip.isEmpty() || password.isEmpty()) {
+            Toast.makeText(this, t("Add meg az IP címet és az RCON jelszót!", "Enter IP and RCON password!"), Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        tvConsole.text = "> ${commands.joinToString(" ; ")}
+${t("Küldés...", "Sending...")}"
+
+        Thread {
+            val logs = StringBuilder()
+            for (cmd in commands) {
+                val res = sendUdpRcon(ip, port, password, cmd)
+                logs.append("> $cmd
+$res
+
+")
+                Thread.sleep(250)
+            }
+            runOnUiThread {
+                tvConsole.text = logs.toString().trim()
+            }
+        }.start()
+    }
+
+    private fun fetchMapsFromServer() {
+        val ip = etIp.text.toString().trim()
+        val port = etPort.text.toString().trim().toIntOrNull() ?: 28960
+        val password = etRconPass.text.toString()
+
+        if (ip.isEmpty() || password.isEmpty()) {
+            Toast.makeText(this, t("Add meg az IP címet és az RCON jelszót!", "Enter IP and RCON password!"), Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        tvConsole.text = t("Pályák kiolvasása a szerverből (sv_mapRotation + dir maps/mp)...", "Fetching maps from server (sv_mapRotation + dir maps/mp)...")
+
+        Thread {
+            val rotResp = sendUdpRcon(ip, port, password, "sv_mapRotation")
+            val rotCurrentResp = sendUdpRcon(ip, port, password, "sv_mapRotationCurrent")
+            val dirResp = sendUdpRcon(ip, port, password, "dir maps/mp")
+
+            val combined = "$rotResp
+$rotCurrentResp
+$dirResp"
+            val mapRegex = Regex("\b(mp_[a-zA-Z0-9_-]+)\b")
+            val foundMaps = mapRegex.findAll(combined)
+                .map { it.groupValues[1].lowercase(Locale.ROOT) }
+                .distinct()
+                .toList()
+
+            runOnUiThread {
+                if (foundMaps.isNotEmpty()) {
+                    setMapCodes(foundMaps, fromServer = true)
+                    val srvPos = spServers.selectedItemPosition
+                    if (srvPos in serverProfiles.indices) {
+                        serverProfiles[srvPos] = serverProfiles[srvPos].copy(cachedMaps = foundMaps)
+                        persistProfiles()
+                    }
+                    tvConsole.text = "${t("Beolvasott pályák", "Fetched maps")} (${foundMaps.size}):
+${foundMaps.joinToString(", ")}
+
+--- RCON ---
+$rotResp
+$dirResp"
+                    Toast.makeText(this, "${foundMaps.size} ${t("pálya betöltve a szerverről!", "maps loaded from server!")}", Toast.LENGTH_SHORT).show()
+                } else {
+                    tvConsole.text = "${t("Nem sikerült pályát kiolvasni. Szerver válasza:", "No maps detected. Server response:")}
+
+$combined"
+                    Toast.makeText(this, t("Nem található pálya a válaszban", "No maps found in response"), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }.start()
+    }
+
     private fun loadLanguage() {
-        val prefs = getSharedPreferences("cod_rcon_v3", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences("cod_rcon_v5", Context.MODE_PRIVATE)
         val defaultLang = if (Locale.getDefault().language == "hu") "hu" else "en"
         currentLang = prefs.getString("lang", defaultLang) ?: defaultLang
     }
 
     private fun setLanguage(lang: String) {
         currentLang = lang
-        getSharedPreferences("cod_rcon_v3", Context.MODE_PRIVATE).edit().putString("lang", lang).apply()
+        getSharedPreferences("cod_rcon_v5", Context.MODE_PRIVATE).edit().putString("lang", lang).apply()
         applyLanguage()
     }
 
@@ -330,9 +489,11 @@ class MainActivity : AppCompatActivity() {
         etRconPass.hint = t("RCON Jelszó", "RCON Password")
         btnSave.text = t("Szerver mentése / frissítése", "Save / Update Server")
         btnStatus.text = t("Status + Játékosok", "Status + Players")
-        tvMapSection.text = t("Pálya és játékmód beállítása:", "Map & Game Mode Settings:")
-        btnSetMap.text = t("Pálya indítása", "Load Map")
-        btnSetMode.text = t("Mód váltása", "Set Mode")
+        tvMapSection.text = t("Pályák és játékmód:", "Maps & Game Mode:")
+        btnFetchMaps.text = t("Pályák lekérése", "Fetch Maps")
+        btnSetMap.text = t("Csak pálya indítása", "Load Map Only")
+        btnSetMode.text = t("Csak mód", "Mode Only")
+        btnLaunchMapAndMode.text = t("Mód + Pálya indítása együtt", "Launch Mode + Map Together")
         tvPlayersHeader.text = t("Online játékosok:", "Online Players:")
         etCommand.hint = t("Egyéni parancs (pl. say Sziasztok)...", "Custom command (e.g. say Hello)...")
         btnSend.text = t("Küldés", "Send")
@@ -340,19 +501,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadProfiles() {
-        val prefs = getSharedPreferences("cod_rcon_v3", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences("cod_rcon_v5", Context.MODE_PRIVATE)
         val raw = prefs.getString("profiles", "[]") ?: "[]"
         serverProfiles.clear()
         val arr = JSONArray(raw)
         for (i in 0 until arr.length()) {
             val obj = arr.getJSONObject(i)
+            val mapsArr = obj.optJSONArray("cachedMaps")
+            val cached = mutableListOf<String>()
+            if (mapsArr != null) {
+                for (m in 0 until mapsArr.length()) {
+                    cached.add(mapsArr.getString(m))
+                }
+            }
             serverProfiles.add(
                 ServerProfile(
                     obj.optString("name", "Server ${i + 1}"),
                     obj.optString("game", "CoD 2"),
                     obj.optString("ip", ""),
                     obj.optString("port", "28960"),
-                    obj.optString("pass", "")
+                    obj.optString("pass", ""),
+                    cached
                 )
             )
         }
@@ -368,9 +537,12 @@ class MainActivity : AppCompatActivity() {
             obj.put("ip", p.ip)
             obj.put("port", p.port)
             obj.put("pass", p.pass)
+            val mapsArr = JSONArray()
+            p.cachedMaps.forEach { mapsArr.put(it) }
+            obj.put("cachedMaps", mapsArr)
             arr.put(obj)
         }
-        getSharedPreferences("cod_rcon_v3", Context.MODE_PRIVATE)
+        getSharedPreferences("cod_rcon_v5", Context.MODE_PRIVATE)
             .edit()
             .putString("profiles", arr.toString())
             .apply()
@@ -399,7 +571,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         val existingIdx = serverProfiles.indexOfFirst { it.name == name }
-        val profile = ServerProfile(name, game, ip, port, pass)
+        val existingMaps = if (existingIdx >= 0) serverProfiles[existingIdx].cachedMaps else emptyList()
+        val profile = ServerProfile(name, game, ip, port, pass, existingMaps)
         if (existingIdx >= 0) {
             serverProfiles[existingIdx] = profile
         } else {

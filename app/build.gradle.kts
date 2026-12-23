@@ -11,13 +11,29 @@ android {
         applicationId = "com.codrcon.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "3.0"
+        versionCode = 5
+        versionName = "5.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            val ks = rootProject.file("release.keystore")
+            if (ks.exists()) {
+                storeFile = ks
+                storePassword = "codrcon123"
+                keyAlias = "codrcon"
+                keyPassword = "codrcon123"
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            val ks = rootProject.file("release.keystore")
+            if (ks.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {

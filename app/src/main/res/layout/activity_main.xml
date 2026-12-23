@@ -144,7 +144,7 @@
             android:id="@+id/btnSave"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Szerver mentése"
+            android:text="Szerver mentése / frissítése"
             android:backgroundTint="#2E3748"
             android:textColor="#FFFFFF"
             android:layout_marginBottom="10dp"/>
@@ -203,16 +203,33 @@
                 android:layout_marginStart="4dp"/>
         </LinearLayout>
 
-        <!-- Pálya és játékmód választó előnézeti képpel -->
-        <TextView
-            android:id="@+id/tvMapSection"
-            android:layout_width="wrap_content"
+        <!-- Pálya és játékmód választó szerverből kiolvasva -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Pálya és játékmód beállítása:"
-            android:textColor="#4DA3FF"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="6dp"/>
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="6dp">
+
+            <TextView
+                android:id="@+id/tvMapSection"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Pályák és játékmód:"
+                android:textColor="#4DA3FF"
+                android:textSize="14sp"
+                android:textStyle="bold"/>
+
+            <Button
+                android:id="@+id/btnFetchMaps"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:text="Pályák lekérése"
+                android:textSize="12sp"
+                android:backgroundTint="#28A745"
+                android:textColor="#FFFFFF"/>
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -225,8 +242,8 @@
 
             <ImageView
                 android:id="@+id/ivMapPreview"
-                android:layout_width="110dp"
-                android:layout_height="72dp"
+                android:layout_width="115dp"
+                android:layout_height="76dp"
                 android:scaleType="centerCrop"
                 android:background="#0D1016"
                 android:contentDescription="Map Preview"/>
@@ -249,9 +266,9 @@
                     android:id="@+id/btnSetMap"
                     android:layout_width="match_parent"
                     android:layout_height="38dp"
-                    android:text="Pálya indítása"
+                    android:text="Csak pálya indítása"
                     android:textSize="12sp"
-                    android:backgroundTint="#2B7DE9"
+                    android:backgroundTint="#2E3748"
                     android:textColor="#FFFFFF"/>
             </LinearLayout>
         </LinearLayout>
@@ -261,7 +278,7 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:layout_marginBottom="12dp">
+            android:layout_marginBottom="8dp">
 
             <Spinner
                 android:id="@+id/spModes"
@@ -274,11 +291,22 @@
                 android:id="@+id/btnSetMode"
                 android:layout_width="wrap_content"
                 android:layout_height="42dp"
-                android:text="Mód váltása"
+                android:text="Csak mód"
+                android:textSize="12sp"
                 android:backgroundTint="#2E3748"
                 android:textColor="#FFFFFF"
                 android:layout_marginStart="8dp"/>
         </LinearLayout>
+
+        <Button
+            android:id="@+id/btnLaunchMapAndMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Mód + Pálya indítása együtt"
+            android:backgroundTint="#2B7DE9"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:layout_marginBottom="12dp"/>
 
         <!-- Játékoslista -->
         <TextView
