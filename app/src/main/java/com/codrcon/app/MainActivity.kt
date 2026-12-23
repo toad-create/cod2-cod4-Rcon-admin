@@ -219,7 +219,7 @@ class MainActivity : AppCompatActivity() {
     private fun setMapCodes(codes: List<String>, fromServer: Boolean) {
         currentMapList = codes.distinct().map { buildMapEntry(it, fromServer) }
         mapAdapter.clear()
-        val prefix = if (fromServer) "★ " else ""
+        val prefix = if (fromServer) "* " else ""
         mapAdapter.addAll(currentMapList.map { "$prefix${it.displayName} (${it.code})" })
         mapAdapter.notifyDataSetChanged()
         if (currentMapList.isNotEmpty()) {
@@ -266,7 +266,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
         val sourceTag = if (entry.fromServer) "SERVER" else gameLabel
-        canvas.drawText("$sourceTag • ${entry.envTag}", 18f, 38f, tagPaint)
+        canvas.drawText("$sourceTag - ${entry.envTag}", 18f, 38f, tagPaint)
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -395,17 +395,13 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        tvConsole.text = "> ${commands.joinToString(" ; ")}
-${t("Küldés...", "Sending...")}"
+        tvConsole.text = "> ${commands.joinToString(" ; ")}\n${t("Küldés...", "Sending...")}"
 
         Thread {
             val logs = StringBuilder()
             for (cmd in commands) {
                 val res = sendUdpRcon(ip, port, password, cmd)
-                logs.append("> $cmd
-$res
-
-")
+                logs.append("> $cmd\n$res\n\n")
                 Thread.sleep(250)
             }
             runOnUiThread {
@@ -431,10 +427,8 @@ $res
             val rotCurrentResp = sendUdpRcon(ip, port, password, "sv_mapRotationCurrent")
             val dirResp = sendUdpRcon(ip, port, password, "dir maps/mp")
 
-            val combined = "$rotResp
-$rotCurrentResp
-$dirResp"
-            val mapRegex = Regex("\b(mp_[a-zA-Z0-9_-]+)\b")
+            val combined = "$rotResp\n$rotCurrentResp\n$dirResp"
+            val mapRegex = Regex("\\b(mp_[a-zA-Z0-9_-]+)\\b")
             val foundMaps = mapRegex.findAll(combined)
                 .map { it.groupValues[1].lowercase(Locale.ROOT) }
                 .distinct()
@@ -448,17 +442,10 @@ $dirResp"
                         serverProfiles[srvPos] = serverProfiles[srvPos].copy(cachedMaps = foundMaps)
                         persistProfiles()
                     }
-                    tvConsole.text = "${t("Beolvasott pályák", "Fetched maps")} (${foundMaps.size}):
-${foundMaps.joinToString(", ")}
-
---- RCON ---
-$rotResp
-$dirResp"
+                    tvConsole.text = "${t("Beolvasott pályák", "Fetched maps")} (${foundMaps.size}):\n${foundMaps.joinToString(", ")}\n\n--- RCON ---\n$rotResp\n$dirResp"
                     Toast.makeText(this, "${foundMaps.size} ${t("pálya betöltve a szerverről!", "maps loaded from server!")}", Toast.LENGTH_SHORT).show()
                 } else {
-                    tvConsole.text = "${t("Nem sikerült pályát kiolvasni. Szerver válasza:", "No maps detected. Server response:")}
-
-$combined"
+                    tvConsole.text = "${t("Nem sikerült pályát kiolvasni. Szerver válasza:", "No maps detected. Server response:")}\n\n$combined"
                     Toast.makeText(this, t("Nem található pálya a válaszban", "No maps found in response"), Toast.LENGTH_SHORT).show()
                 }
             }
@@ -466,14 +453,14 @@ $combined"
     }
 
     private fun loadLanguage() {
-        val prefs = getSharedPreferences("cod_rcon_v5", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences("cod_rcon_v6", Context.MODE_PRIVATE)
         val defaultLang = if (Locale.getDefault().language == "hu") "hu" else "en"
         currentLang = prefs.getString("lang", defaultLang) ?: defaultLang
     }
 
     private fun setLanguage(lang: String) {
         currentLang = lang
-        getSharedPreferences("cod_rcon_v5", Context.MODE_PRIVATE).edit().putString("lang", lang).apply()
+        getSharedPreferences("cod_rcon_v6", Context.MODE_PRIVATE).edit().putString("lang", lang).apply()
         applyLanguage()
     }
 
@@ -501,7 +488,7 @@ $combined"
     }
 
     private fun loadProfiles() {
-        val prefs = getSharedPreferences("cod_rcon_v5", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences("cod_rcon_v6", Context.MODE_PRIVATE)
         val raw = prefs.getString("profiles", "[]") ?: "[]"
         serverProfiles.clear()
         val arr = JSONArray(raw)
@@ -542,7 +529,7 @@ $combined"
             obj.put("cachedMaps", mapsArr)
             arr.put(obj)
         }
-        getSharedPreferences("cod_rcon_v5", Context.MODE_PRIVATE)
+        getSharedPreferences("cod_rcon_v6", Context.MODE_PRIVATE)
             .edit()
             .putString("profiles", arr.toString())
             .apply()
