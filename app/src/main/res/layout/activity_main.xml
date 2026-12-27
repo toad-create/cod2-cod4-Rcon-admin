@@ -48,6 +48,15 @@
                 android:layout_marginStart="4dp"/>
         </LinearLayout>
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="by VTMK Geb"
+            android:textColor="#7DFF9B"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp"/>
+
         <!-- Mentett szerverek -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -363,6 +372,17 @@
             android:textColor="#7DFF9B"
             android:fontFamily="monospace"
             android:textSize="12sp"/>
+
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="by VTMK Geb"
+            android:textColor="#7DFF9B"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:layout_marginTop="10dp"/>
 
     </LinearLayout>
 </ScrollView>
