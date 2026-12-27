@@ -1,0 +1,68 @@
+name: CoD RCON iPhone
+on:
+  push:
+    branches: ['codex/ios-rcon', main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: RCON protocol test
+        shell: bash
+        run: |
+          swiftc -swift-version 5 ios/Sources/RconProtocol.swift ios/Sources/RconClient.swift \
+            ios/Tests/RconSmokeTest.swift -o "$RUNNER_TEMP/rcon-smoke-test"
+          file="$RUNNER_TEMP/rcon-fixture-port"
+          python3 ios/Tests/fixture.py "$file" &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            if [ -s "$file" ]; then break; fi
+            sleep 0.2
+          done
+          test -s "$file"
+          "$RUNNER_TEMP/rcon-smoke-test" "$(cat "$file")"
+          wait "$fixture_pid"
+      - name: Generate project
+        working-directory: ios
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build unsigned iPhone app
+        working-directory: ios
+        shell: bash
+        run: |
+          if ! xcodebuild -project CoDRconAdmin.xcodeproj -scheme CoDRconAdmin \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 build > "$RUNNER_TEMP/rcon-build.log" 2>&1; then
+              grep -E 'error:' "$RUNNER_TEMP/rcon-build.log" | sort -u | head -n 40 || true
+              tail -n 10 "$RUNNER_TEMP/rcon-build.log"
+              exit 1
+          fi
+          tail -n 5 "$RUNNER_TEMP/rcon-build.log"
+      - name: Package IPA
+        shell: bash
+        run: |
+          app='ios/build/Build/Products/Release-iphoneos/CoD RCON.app'
+          test -f "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' "$app/Info.plist")" = '15.0'
+          mkdir -p out/Payload
+          cp -R "$app" out/Payload/
+          (cd out && zip -qr CoD2-CoD4-RCON-iPhone.ipa Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CoD-RCON-iPhone
+          path: out/CoD2-CoD4-RCON-iPhone.ipa
+          if-no-files-found: error
